@@ -29,7 +29,8 @@ context: ['{project-root}/docs/implementation-artifacts/epic-6-context.md']
 |----------|--------------|---------------------------|----------------|
 | Offered | Original accepted with a break that has a start end, no track | Button beside the track zone | N/A |
 | Track chosen | A track is in the zone | No button | N/A |
-| Nothing to start from | No break, or the break has no trusted position before it | No button (Story 6.3 says why) | N/A |
+| Nothing to draw on | No break, or no trusted position on either side of it | No button (Story 6.3 says why) | N/A |
+| A break from the first second | No trusted position before it, one after it | A stretch with a finish end only; the line opens on the first point drawn (2026-12-09) | N/A |
 | Several breaks | Two or more with ends | Chooser, longest chosen; its end pins show | N/A |
 | Tail break | GPS never came back | Line is start end, points; no finish end | N/A |
 | Middle break | GPS returned | Line is start end, points, finish end | N/A |

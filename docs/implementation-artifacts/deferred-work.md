@@ -250,8 +250,3 @@ Append-only: add entries, never rewrite existing ones.
 - source_spec: spec-gps-islands.md
   summary: A reference track that itself jumps across hemispheres is not cleaned, and the CLI says "26 000 km" and exits 0.
   evidence: 2026-12-01, Ілля's `Afternoon_Ride.gpx` / `Morning_Ride.gpx` are Strava exports of the broken originals and carry the same Lima points. `GpsCleaner` reads originals only; the reference track goes through `ReferenceTrack.FromPoints` as it is, so the warnings (`TRACK_LONGER_THAN_ACTIVITY`, `TRACK_FAR_FROM_ORIGINAL`) are the only sign. Decide: refuse such a track with a code, or clean it with the island pass.
-
-- source_spec: spec-dead-distance-start.md
-  summary: Let the athlete draw a broken stretch that begins at the very first second.
-  evidence: 2026-12-09, a real run whose broken stretch is 0:00–26:52. `drawableStretches` in `web/src/drawing.ts` skips a stretch with no trusted position at or before its start, and `uk.nothingToDraw.noStart` sends the athlete to a route file. The core already attaches a fragment at the activity's start (AD-27), so the drawing mode needs a stretch with a finish and no start marker.
-

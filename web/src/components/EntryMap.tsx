@@ -107,7 +107,9 @@ export function EntryMap({
           {segments.map((positions, i) => (
             <Polyline key={i} positions={positions} className="route-original" />
           ))}
-          <Pin position={[...ends.start]} icon={pins.end} label={texts.draw.startEnd} />
+          {ends.start !== undefined && (
+            <Pin position={[...ends.start]} icon={pins.end} label={texts.draw.startEnd} />
+          )}
           {ends.finish !== undefined && (
             <Pin position={[...ends.finish]} icon={pins.end} label={texts.draw.finishEnd} />
           )}

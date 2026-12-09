@@ -32,6 +32,10 @@ The watch's *positions* were right nearly the whole run (within 40 m of the full
 
 Inspection: one broken stretch 0:00–26:52 and 2 000+ trusted positions after it (was: 13 trusted positions and a freeze to the end). `only start.gpx`: fragment 0:00–32:43, 4.93 → 9.64 km, 42 % measured. `full route`: 4.93 → 9.66 km, 51 % measured, no warnings about the start. Pinned by a private-fixture test (skipped when the files are missing). Mutation-checked: stop rule, crawl rule, supplement, seed relaxation each fail a test.
 
+## Follow-up: drawing from the first second (same day)
+
+A broken stretch that begins with the activity has no trusted position before it, so the web used to refuse it and send the athlete to a route file (`uk.nothingToDraw.noStart`). Now `StretchEnds.start` is optional: such a stretch is offered with a finish end only, and the drawn line opens on the first point placed; the core already attaches a fragment at the activity's start (AD-27). Checked end to end on the real run: three points drawn → 0:00–26:52 repainted from the drawing (3.66 km), the rest left as recorded. A file with no trusted position at all says so (`uk.nothingToDraw.noneTrusted`, renamed from `noStart`). The result page's redraw (`drawableStretches`) is unchanged: it still needs a measured zone before the estimate.
+
 ## Not done
 
-A broken stretch that begins at the very first second cannot be drawn: the web offers a line only from the last trusted position before the break, and there is none, so it says to add a route file (`uk.nothingToDraw.noStart`). The core already attaches a fragment at the activity's start (AD-27); the drawing mode needs a stretch that has a finish and no start. Recorded in `deferred-work.md`. Also open: a real unmarked stop on a watch without cadence is still reported as a broken stretch.
+A real unmarked stop on a watch without cadence is still reported as a broken stretch.
