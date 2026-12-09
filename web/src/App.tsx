@@ -499,13 +499,13 @@ function stretchLabel(original: OriginalInspection): string {
 
 /**
  * Why a described original offers nothing to draw from (Story 6.3): the file has no positions at
- * all, its GPS held throughout so there is no stretch to draw, or it broke with no trusted position
- * before the break to start the line from. The service's own description decides which; the page
+ * all, its GPS held throughout so there is no stretch to draw, or none of its positions is trusted so
+ * the line has no place on the map to start from or to meet. The service's own description decides which; the page
  * only names it.
  */
-function whyNothingToDraw(original: OriginalInspection): 'noGps' | 'held' | 'noStart' {
+function whyNothingToDraw(original: OriginalInspection): 'noGps' | 'held' | 'noneTrusted' {
   if (!original.hasPosition) return 'noGps';
-  return original.brokenStretches.length === 0 ? 'held' : 'noStart';
+  return original.brokenStretches.length === 0 ? 'held' : 'noneTrusted';
 }
 
 /**

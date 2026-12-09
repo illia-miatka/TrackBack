@@ -364,7 +364,9 @@ export function RouteMap({
 
           {(drawing || choosing) && ends !== null && (
             <>
-              <Pin position={[...ends.start]} icon={pins.end} label={texts.draw.startEnd} />
+              {ends.start !== undefined && (
+                <Pin position={[...ends.start]} icon={pins.end} label={texts.draw.startEnd} />
+              )}
               {ends.finish !== undefined && (
                 <Pin position={[...ends.finish]} icon={pins.end} label={texts.draw.finishEnd} />
               )}

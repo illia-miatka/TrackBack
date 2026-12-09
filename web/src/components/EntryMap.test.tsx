@@ -172,4 +172,27 @@ describe('the entry map', () => {
     await userEvent.click(screen.getByRole('button', { name: draw.cancel }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
+  it('a break that begins with the activity has only a finish end, and the line opens on the first point', async () => {
+    const onDraw = vi.fn(async (_lines: [number, number][][]): Promise<DrawAnswer> => ({
+      ok: true,
+    }));
+    // Positions only from record 4 on: the break is 0:00–0:04 and nothing precedes it.
+    const fromTheStart: OriginalInspection = {
+      ...twoBreaks,
+      latitude: Array.from({ length: 10 }, (_, i) => (i >= 4 ? at(i) : null)),
+      longitude: Array.from({ length: 10 }, (_, i) => (i >= 4 ? 30 + i * 0.01 : null)),
+      brokenStretches: [{ kind: 'noPositions', fromSeconds: 0, toSeconds: 4 }],
+    };
+    show(fromTheStart, onDraw);
+
+    expect(screen.queryByRole('button', { name: draw.startEnd })).toBeNull();
+    expect(screen.getByRole('button', { name: draw.finishEnd })).toBeInTheDocument();
+    place();
+    await userEvent.click(confirm());
+
+    const line = onDraw.mock.calls[0]?.[0]?.[0] ?? [];
+    expect(line).toHaveLength(2);
+    expect(line[1]).toEqual([at(4), 30.04]);
+  });
 });

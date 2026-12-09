@@ -1205,12 +1205,13 @@ describe('drawing the broken stretch before any repair (Story 6.2)', () => {
       longitude: anOriginal.longitude.map(() => null),
       brokenStretches: [],
     };
-    // Broke before the first trusted position: the break begins at 0 and no record precedes it.
-    const brokeAtOnce = {
+    // The file carries positions but the service trusts none of them: nothing on the map to draw
+    // from or toward (a break that merely begins at 0 still has its finish: Story 6.2).
+    const noneTrusted = {
       ...anOriginal,
-      latitude: anOriginal.latitude.map((value, i) => (i < 100 ? null : value)),
-      longitude: anOriginal.longitude.map((value, i) => (i < 100 ? null : value)),
-      brokenStretches: [{ kind: 'noPositions' as const, fromSeconds: 0, toSeconds: 100 }],
+      latitude: anOriginal.latitude.map(() => null),
+      longitude: anOriginal.longitude.map(() => null),
+      brokenStretches: [{ kind: 'froze' as const, fromSeconds: 0, toSeconds: 3_000 }],
     };
 
     it.each([
@@ -1220,7 +1221,7 @@ describe('drawing the broken stretch before any repair (Story 6.2)', () => {
         { ...anOriginal, brokenStretches: [] },
         sentences.held,
       ],
-      ['an original that broke before its first trusted position', brokeAtOnce, sentences.noStart],
+      ['an original none of whose positions is trusted', noneTrusted, sentences.noneTrusted],
     ])('says why for %s, and offers no map', async (_name, original, sentence) => {
       await withOriginalOnly(original);
 

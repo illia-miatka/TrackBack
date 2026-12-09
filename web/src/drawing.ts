@@ -13,9 +13,14 @@ import type { TrustZone } from './api/repair';
 /** A position as `[latitude, longitude]`, the order Leaflet and the rest of the web use. */
 export type Point = [number, number];
 
-/** The two places the drawn line must meet the watch's own track; a tail has no finish. */
+/**
+ * The two places the drawn line must meet the watch's own track. A tail has no finish, and a
+ * stretch that begins with the activity has no start: the line then opens wherever the athlete's
+ * first point is, and the repair attaches it to the beginning of the run (AD-27). At least one end
+ * exists, or there is nothing to meet.
+ */
 export interface StretchEnds {
-  readonly start: Point;
+  readonly start?: Point;
   readonly finish?: Point;
 }
 
@@ -78,9 +83,9 @@ export function drawableStretches(
 /**
  * The stretches the original's own inspection says are broken, with the places a drawn line must
  * meet the watch's own track (Story 6.2). The start end is the last trusted position at or before
- * the break begins; the finish end is the first trusted position at or after it ends, and a break
- * the GPS never came back from has none. A break with no trusted position before it has nothing to
- * start from and is not offered: there is no place to draw from.
+ * the break begins, and a break that begins with the activity has none; the finish end is the first
+ * trusted position at or after it ends, and a break the GPS never came back from has none. A break
+ * with neither end has no place on the map to draw from and is not offered.
  *
  * Nothing is derived here beyond finding those records: which stretches are broken, and when, is
  * the service's answer (AD-14, AD-28).
@@ -121,8 +126,6 @@ export function stretchesOfInspection(
       if ((secondsFromStart[i] ?? Infinity) > broken.fromSeconds) break;
       start = positionAt(i) ?? start;
     }
-    if (start === null) continue;
-
     let finish: Point | undefined;
     for (let i = 0; i < secondsFromStart.length; i++) {
       if ((secondsFromStart[i] ?? -Infinity) < broken.toSeconds) continue;
@@ -130,10 +133,15 @@ export function stretchesOfInspection(
       if (finish !== undefined) break;
     }
 
+    if (start === null && finish === undefined) continue;
+
     stretches.push({
       fromSeconds: broken.fromSeconds,
       toSeconds: broken.toSeconds,
-      ends: finish === undefined ? { start } : { start, finish },
+      ends: {
+        ...(start === null ? {} : { start }),
+        ...(finish === undefined ? {} : { finish }),
+      },
     });
   }
   return stretches;
@@ -211,7 +219,11 @@ export function redo(history: History): History {
  * finish end when there is one. Straight segments between them; no snapping to roads.
  */
 export function drawnLine(ends: StretchEnds, points: readonly Point[]): Point[] {
-  return [ends.start, ...points, ...(ends.finish === undefined ? [] : [ends.finish])];
+  return [
+    ...(ends.start === undefined ? [] : [ends.start]),
+    ...points,
+    ...(ends.finish === undefined ? [] : [ends.finish]),
+  ];
 }
 
 /**

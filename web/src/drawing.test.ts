@@ -141,6 +141,13 @@ describe('drawnLine and drawnGpx', () => {
     ]);
   });
 
+  it('a stretch with no start end opens at the first point drawn', () => {
+    expect(drawnLine({ finish: [2, 2] }, [[1, 1]])).toEqual([
+      [1, 1],
+      [2, 2],
+    ]);
+  });
+
   it('writes one trkpt per point in order, with no time and no altitude', () => {
     const gpx = drawnGpx([
       [
@@ -194,13 +201,21 @@ describe('stretchesOfInspection', () => {
     expect(stretches[0]?.ends).toEqual({ start: [at(1), 30.01], finish: [at(4), 30.04] });
   });
 
-  it('offers nothing for a break with no trusted position before it', () => {
+  it('a break that begins with the activity has only a finish: the line opens wherever it is drawn', () => {
+    const stretches = stretchesOfInspection(
+      inspection(
+        [false, false, true, true],
+        [{ kind: 'noPositions', fromSeconds: 0, toSeconds: 2 }],
+      ),
+    );
+
+    expect(stretches).toEqual([{ fromSeconds: 0, toSeconds: 2, ends: { finish: [at(2), 30.02] } }]);
+  });
+
+  it('offers nothing for a break with no trusted position on either side of it', () => {
     expect(
       stretchesOfInspection(
-        inspection(
-          [false, false, true, true],
-          [{ kind: 'noPositions', fromSeconds: 0, toSeconds: 2 }],
-        ),
+        inspection([false, false, false, false], [{ kind: 'froze', fromSeconds: 0, toSeconds: 3 }]),
       ),
     ).toEqual([]);
   });
