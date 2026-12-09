@@ -61,9 +61,35 @@ public static class GpsStallDetector
             if (cadencePresent && !movementEvidence)
                 continue;
 
+            // A stop the athlete walks away from is not a freeze. A frozen GPS ends in a jump to
+            // wherever the athlete has got to, which no speed covers in one step; a stop ends with
+            // the next step from the place it stood. A watch with no cadence and no pause marks
+            // cannot say it was a stop, so the way it ends is the only evidence there is.
+            if (j + 1 < positioned.Length
+                && positioned[j + 1].Segment == positioned[i].Segment
+                && LeavesTheSpotAtWalkingPace(positioned[j], positioned[j + 1], options))
+            {
+                continue;
+            }
+
             return positioned[i].Time;
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Whether the step out of a stationary spell is one the athlete could have taken: within what
+    /// the sport's maximum speed covers in the time between the two records, judged over at least
+    /// <see cref="AlignmentOptions.ImpossibleSpeedJudgedOverSeconds"/> like cleaning does (AD-25).
+    /// </summary>
+    private static bool LeavesTheSpotAtWalkingPace(
+        (double Time, GeoPoint Position, int Segment, ActivityRecord Record) last,
+        (double Time, GeoPoint Position, int Segment, ActivityRecord Record) next,
+        AlignmentOptions options)
+    {
+        var seconds = Math.Max(next.Time - last.Time, options.ImpossibleSpeedJudgedOverSeconds);
+        return Geo.Distance(last.Position, next.Position)
+            <= options.MaxSpeedMetersPerSecond * seconds + options.SpeedToleranceMeters;
     }
 }

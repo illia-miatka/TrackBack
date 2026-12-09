@@ -1,4 +1,5 @@
 using FitFix.Core;
+using FitFix.Core.Diagnostics;
 using FitFix.Core.Fit;
 using FitFix.Core.Tests.Fixtures;
 using FitFix.Core.Tracks;
@@ -151,6 +152,46 @@ public class PrivateFixtureTests
         Assert.Equal(expected.Product, identity.Product);
         Assert.Equal(expected.SerialNumber, identity.SerialNumber);
         Assert.Equal(original.UtcOffsetSeconds, (int)identity.LocalOffsetSeconds!.Value);
+    }
+
+    /// <summary>
+    /// Measured 2026-12-09 on a real run whose first 27 minutes the watch recorded with a distance
+    /// field that crawled at 0.005 m/s while the positions went on describing the run (4.9 km
+    /// recorded for 9.7), with a three-minute unmarked stop in the middle of the second half. Four
+    /// things went wrong at once: the stop read as a freeze to the end of the file, the crawl broke
+    /// into three stretches, a 5.7 km route was taken for the whole run because the watch claimed
+    /// 4.9 km, and a whole route found nothing to attach to. The run is 56 minutes and about
+    /// 9.7 km whichever of the two routes is offered.
+    /// </summary>
+    [Theory]
+    [InlineData("Route_start_5_7km.gpx", true)]
+    [InlineData("Route_full_9_7km.gpx", false)]
+    public void A_real_run_with_a_dead_distance_field_is_repaired_from_either_route(string trackName, bool fragment)
+    {
+        var directory = FindPrivateFixtures();
+        var originalPath = Path.Combine(directory, "Run_10k_Chabany_broken_start.fit");
+        var trackPath = Path.Combine(directory, trackName);
+        if (!File.Exists(originalPath) || !File.Exists(trackPath))
+            return;
+
+        var original = FitActivityReader.ReadFile(originalPath);
+        var options = AlignmentOptions.ForSport(original.Sport);
+
+        // One broken stretch from the first second, and trusted positions after it: not a freeze
+        // that runs to the end.
+        var reading = OriginalGps.Read(original, options);
+        var broken = Assert.Single(reading.Breaks);
+        Assert.Equal(0, broken.FromSeconds, 1);
+        Assert.InRange(broken.ToSeconds, 1_500, 1_800);
+        Assert.True(reading.TrustedPositions.Count(position => position is not null) > 1_500);
+
+        var track = TrackReader.ReadReferenceTrackFile(trackPath, options);
+        var result = RepairService.Repair(original, track);
+
+        Assert.Equal(fragment, result.Report.Warnings.Contains(DiagnosticCodes.TrackIsAFragment));
+        Assert.DoesNotContain(DiagnosticCodes.TrackFarFromOriginal, result.Report.Warnings);
+        Assert.DoesNotContain(DiagnosticCodes.FewAnchors, result.Report.Warnings);
+        Assert.InRange(result.Report.RepairedDistanceMeters, 9_400, 9_900);
     }
 
     /// <summary>

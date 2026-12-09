@@ -164,6 +164,32 @@ public sealed class SyntheticRun
     }
 
     /// <summary>
+    /// The same run whose device distance stood still until <paramref name="second"/> while the
+    /// positions went on describing the run — a watch whose distance field broke and whose GPS did
+    /// not (measured 2026-12-09: 4.9 km recorded for a 9.7 km run). The distance resumes counting
+    /// from where it stood, so what the watch claims at the end is short by exactly what the stuck
+    /// stretch covered.
+    /// </summary>
+    public SyntheticRun WithDeviceDistanceStuckUntil(int second)
+    {
+        var start = Original.Records[0].Timestamp;
+        var resumeAt = Original.Records
+            .First(record => (record.Timestamp - start).TotalSeconds >= second).Distance ?? 0;
+
+        var stuck = Original.Records.Select(record =>
+            (record.Timestamp - start).TotalSeconds < second
+                ? record with { Distance = 0, Speed = 0 }
+                : record with { Distance = record.Distance - resumeAt }).ToArray();
+
+        return new SyntheticRun
+        {
+            TrackPoints = TrackPoints,
+            TrueRouteLength = TrueRouteLength,
+            Original = Original with { Records = stuck }
+        };
+    }
+
+    /// <summary>
     /// The same run with every position replaced by somewhere impossible — a watch that never
     /// found a fix and wrote garbage all the way through. Cleaning takes the lot, so the series is
     /// one that had positions and has none left, which is a different file from one that never
