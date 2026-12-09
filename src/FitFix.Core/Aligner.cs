@@ -84,7 +84,11 @@ public static class Aligner
         // Перший Якір — старт треку: активність починається там, де починається трек. True of a
         // whole track by definition, and this is the whole-track mechanism — a track covering one
         // stretch of the route never reaches here (AD-27).
-        var anchors = LongestChain(new Anchor(0, 0, 0), candidates, options);
+        // An activity that opens inside a frozen stretch has no measured start for the seed to be
+        // checked against: its positions there are exactly the ones disbelieved, so the first fix
+        // that is believed may lie as far down the track as the speed allows.
+        var opensFrozen = freezes.Any(span => span.FromSeconds <= 1);
+        var anchors = LongestChain(new Anchor(0, 0, 0), candidates, options, opensFrozen);
 
         // Said beside the warning and nowhere else, so the number and the caveat cannot part (FR-3).
         double? farBy = null;
@@ -159,7 +163,8 @@ public static class Aligner
     private static List<Anchor> LongestChain(
         Anchor seed,
         IReadOnlyList<Anchor> candidates,
-        AlignmentOptions options)
+        AlignmentOptions options,
+        bool startIsUnmeasured)
     {
         // Node 0 is the seed, node i + 1 the i-th candidate. A node no plausible chain reaches
         // keeps a worth of minus infinity and is never chosen as a predecessor or an end. The
@@ -191,8 +196,9 @@ public static class Aligner
                     continue;
 
                 // The seed is an assumption and not a measurement: only a fix near the start line
-                // may follow it (see FirstAnchorWithinMeters).
-                if (before == 0 && distances[node] > options.FirstAnchorWithinMeters)
+                // may follow it (see FirstAnchorWithinMeters) — unless the start itself is frozen,
+                // so that nothing there could have contradicted it.
+                if (before == 0 && !startIsUnmeasured && distances[node] > options.FirstAnchorWithinMeters)
                     continue;
 
                 if (!IsPlausible(seconds[node] - seconds[before], distances[node] - distances[before], options))
@@ -398,8 +404,15 @@ public static class Aligner
         // the surviving positions only when the watch recorded no distance at all. The margin is
         // AD-17's: the same disagreement between a drawn route and a watch that decides whether a
         // track is too long decides whether it is too short to be the whole of one.
-        var own = original.LargestRecordedDistance is > 0 and { } recorded
-            ? recorded
+        // Where the device's own distance stood still while the athlete ran on, the claim is short
+        // by what that stretch covered, so the positions inside it make up the difference: a watch
+        // that counted nothing for the first half hour claimed 4.9 km for a 9.7 km run, and a
+        // 5.7 km route looked like the whole of it.
+        var claimed = original.LargestRecordedDistance is > 0 and { } recordedByTheWatch
+            ? recordedByTheWatch
+            : (double?)null;
+        var own = claimed is { } recorded
+            ? recorded + GeodesicWhereTheDistanceStood(original, asRecorded, options)
             : OwnGeodesicDistance(original);
         if (own <= 0)
             return null;
@@ -418,8 +431,20 @@ public static class Aligner
         var heads = Matches(positions, track.Points[0], options.TrackEndAttachmentMeters);
         var tails = Matches(positions, track.Points[^1], options.TrackEndAttachmentMeters);
 
-        var span = Choose(heads, tails, original, track.Length, 0, options)
-            ?? throw new MalformedArgumentException(
+        var chosen = Choose(heads, tails, original, track.Length, 0, options);
+
+        // Only the positions inside a stuck stretch made this track a fragment, not the watch's
+        // own claim: a route that then finds no place on the activity is a whole route that the
+        // supplement misjudged (GPS jitter inflates a geodesic), and the whole-track mechanism
+        // answers it as it always did.
+        if (chosen is null && claimed is { } claim
+            && track.Length >= claim - Math.Max(
+                options.TrackLengthToleranceMeters, options.TrackLengthToleranceFraction * claim))
+        {
+            return null;
+        }
+
+        var span = chosen ?? throw new MalformedArgumentException(
                 DiagnosticCodes.TrackAttachesNowhere,
                 $"The {track.Length:F0} m track is shorter than the {own:F0} m this activity "
                     + "measured for itself, and no place on the activity matches both of its ends "
@@ -726,6 +751,38 @@ public static class Aligner
         }
 
         return unaccounted;
+    }
+
+    /// <summary>
+    /// The geodesic sum of the positions that lie inside a run where the device's own distance
+    /// stopped growing (<see cref="DeviceDistanceStall"/>), m — what the stuck field left out. Zero
+    /// for a watch whose distance never stood still.
+    /// </summary>
+    private static double GeodesicWhereTheDistanceStood(
+        OriginalActivity original,
+        OriginalActivity asRecorded,
+        AlignmentOptions options)
+    {
+        var runs = DeviceDistanceStall.Runs(asRecorded, options);
+        if (runs.Count == 0)
+            return 0;
+
+        var sum = 0.0;
+        foreach (var (from, to) in runs)
+        {
+            GeoPoint? previous = null;
+            foreach (var record in original.Records)
+            {
+                var seconds = original.SecondsFromStart(record);
+                if (seconds < from || seconds > to || record.Position is not { } position)
+                    continue;
+                if (previous is { } earlier)
+                    sum += Geo.Distance(earlier, position);
+                previous = position;
+            }
+        }
+
+        return sum;
     }
 
     /// <summary>

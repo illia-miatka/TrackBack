@@ -145,6 +145,24 @@ public sealed record AlignmentOptions
     public double DeviceDistanceGrowthMeters { get; init; } = 0.5;
 
     /// <summary>
+    /// The speed below which the device's own recorded distance counts as standing still over a
+    /// stall window, m/s (Story 6.1). The absolute <see cref="DeviceDistanceGrowthMeters"/> alone
+    /// misses a field that crawls — measured 2026-12-09 on a run whose distance grew half a metre
+    /// every minute and a half for twenty-eight minutes while the athlete ran at 3 m/s — and the
+    /// stuck stretch fell apart into runs with live-looking islands between them. Walking is
+    /// faster than this by a wide margin.
+    /// </summary>
+    public double DeviceDistanceStallMaxSpeedMetersPerSecond { get; init; } = 0.3;
+
+    /// <summary>
+    /// How long a crawling distance must go on before it is a dead field and not a stop, s. A stand
+    /// of a couple of minutes with the GPS drifting a few metres crawls too; twenty-eight minutes
+    /// of it is not an athlete standing still. Below this only the strict rule
+    /// (<see cref="DeviceDistanceGrowthMeters"/>) applies.
+    /// </summary>
+    public double DeviceDistanceCrawlMinimumSeconds { get; init; } = 300;
+
+    /// <summary>
     /// Half-width of the window the repaired speed of a record is estimated over, in records.
     /// </summary>
     public int SpeedWindowHalfWidthRecords { get; init; } = 3;

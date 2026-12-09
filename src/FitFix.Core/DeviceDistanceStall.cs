@@ -45,16 +45,18 @@ public static class DeviceDistanceStall
         var i = 0;
         while (i < measured.Length)
         {
-            var j = i;
+            // A crawl only counts as a dead field when it goes on for minutes: a stand of two
+            // minutes with the GPS drifting a few metres is an athlete who stopped, which the strict
+            // rule alone has always read, and the real 5 km original's repair is pinned on it.
+            var j = Extend(measured, i, allowCrawl: true, options);
+            if (measured[j].Time - measured[i].Time < options.DeviceDistanceCrawlMinimumSeconds)
+                j = Extend(measured, i, allowCrawl: false, options);
+
             var cadencePresent = false;
             var movementEvidence = false;
-
-            while (j + 1 < measured.Length
-                   && measured[j + 1].Segment == measured[i].Segment
-                   && measured[j + 1].Distance - measured[i].Distance < options.DeviceDistanceGrowthMeters)
+            for (var r = i + 1; r <= j; r++)
             {
-                j++;
-                if (measured[j].Cadence is { } cadence)
+                if (measured[r].Cadence is { } cadence)
                 {
                     cadencePresent = true;
                     if (cadence > 0)
@@ -77,5 +79,50 @@ public static class DeviceDistanceStall
         }
 
         return runs;
+    }
+
+    /// <summary>
+    /// Whether the distance crept at less than <see cref="AlignmentOptions.DeviceDistanceStallMaxSpeedMetersPerSecond"/>
+    /// over the last <see cref="AlignmentOptions.StallMinimumSeconds"/> up to <paramref name="next"/>,
+    /// and the step into it was no movement either. A field that grows half a metre in a minute and
+    /// a half is as dead as one that does not grow at all; a step as long as a stride is not a crawl.
+    /// </summary>
+    private static bool Crawling(
+        (double Time, double Distance, int Segment, byte? Cadence)[] measured,
+        ref int windowStart,
+        int next,
+        AlignmentOptions options)
+    {
+        if (measured[next].Distance - measured[next - 1].Distance >= options.DeviceDistanceGrowthMeters)
+            return false;
+
+        while (windowStart < next - 1 && measured[next].Time - measured[windowStart].Time > options.StallMinimumSeconds)
+            windowStart++;
+
+        var elapsed = measured[next].Time - measured[windowStart].Time;
+        return measured[next].Distance - measured[windowStart].Distance
+            < Math.Max(
+                options.DeviceDistanceGrowthMeters,
+                options.DeviceDistanceStallMaxSpeedMetersPerSecond * elapsed);
+    }
+
+    /// <summary>The last record of the run that starts at <paramref name="start"/>.</summary>
+    private static int Extend(
+        (double Time, double Distance, int Segment, byte? Cadence)[] measured,
+        int start,
+        bool allowCrawl,
+        AlignmentOptions options)
+    {
+        var j = start;
+        var k = start;
+        while (j + 1 < measured.Length
+               && measured[j + 1].Segment == measured[start].Segment
+               && (measured[j + 1].Distance - measured[start].Distance < options.DeviceDistanceGrowthMeters
+                   || (allowCrawl && Crawling(measured, ref k, j + 1, options))))
+        {
+            j++;
+        }
+
+        return j;
     }
 }

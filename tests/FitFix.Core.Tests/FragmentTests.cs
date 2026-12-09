@@ -747,4 +747,40 @@ public class FragmentTests
                 $"distance fell at record {index}: {result.Records[index - 1].Distance} "
                     + $"→ {result.Records[index].Distance}");
     }
+
+    // --- A broken distance field makes the watch's own claim a poor yardstick (2026-12-09).
+
+    [Fact]
+    public void A_route_shorter_than_the_run_is_a_fragment_even_when_the_watchs_distance_was_stuck()
+    {
+        // The watch counted nothing for the first 900 s although the run went on: it claims 3.8 km
+        // for a 6.5 km run. A 4 km route is longer than that claim and so looked like the whole
+        // route; it covers the first 4 km of a run that is 6.5 km long.
+        var run = SyntheticRun.Create(withGpsFailure: false).WithDeviceDistanceStuckUntil(900);
+        var claimed = run.Original.Records[^1].Distance!.Value;
+        Assert.InRange(claimed, 3_500, 4_100);
+
+        var fragment = run.WithTrackCovering(0, 4_000);
+        var result = RepairService.Repair(fragment.Original, fragment.ReferenceTrack);
+
+        Assert.Contains(DiagnosticCodes.TrackIsAFragment, result.Report.Warnings);
+        Assert.InRange(result.Report.RepairedDistanceMeters, run.TrueRouteLength - 300, run.TrueRouteLength + 300);
+    }
+
+    [Fact]
+    public void A_whole_route_attaches_after_a_start_the_watch_could_not_measure()
+    {
+        // The distance field stood still for the first 900 s, so those positions anchor nothing
+        // and the first fix that does lies 2.7 km down the route. Nothing in the frozen start
+        // contradicts the assumption that the activity began where the route does, so the whole
+        // route is laid over the run and the measured half keeps its own positions.
+        var run = SyntheticRun.Create(withGpsFailure: false).WithDeviceDistanceStuckUntil(900);
+
+        var result = RepairService.Repair(run.Original, run.ReferenceTrack);
+
+        Assert.DoesNotContain(DiagnosticCodes.TrackFarFromOriginal, result.Report.Warnings);
+        Assert.DoesNotContain(DiagnosticCodes.FewAnchors, result.Report.Warnings);
+        Assert.True(result.Report.AnchorCount > 2, $"only {result.Report.AnchorCount} anchors");
+        Assert.InRange(result.Report.RepairedDistanceMeters, run.TrueRouteLength - 150, run.TrueRouteLength + 150);
+    }
 }

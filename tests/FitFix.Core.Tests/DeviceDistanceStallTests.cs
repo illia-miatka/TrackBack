@@ -163,5 +163,72 @@ public class DeviceDistanceStallTests
         Assert.True(GpsFreezes.Covers([span], original.ElapsedSeconds, original.ElapsedSeconds));
         Assert.False(GpsFreezes.Covers([span], 1_100, original.ElapsedSeconds));
     }
+
+    // --- A field that crawls is as dead as one that is stuck (measured 2026-12-09).
+
+    /// <summary>
+    /// The honest run whose distance crept 0.1 m every <paramref name="everySeconds"/> seconds
+    /// between two moments instead of standing still, then resumed counting where it had got to.
+    /// </summary>
+    private static OriginalActivity CrawlingBetween(double fromSeconds, double toSeconds, double everySeconds)
+    {
+        var original = SyntheticRun.Create(withGpsFailure: false).Original;
+        var start = original.Records.First(r => original.SecondsFromStart(r) >= fromSeconds).Distance!.Value;
+
+        return original with
+        {
+            Records =
+            [
+                .. original.Records.Select(record =>
+                {
+                    var seconds = original.SecondsFromStart(record);
+                    if (seconds < fromSeconds || seconds >= toSeconds)
+                        return record;
+                    return record with { Distance = start + 0.1 * Math.Floor((seconds - fromSeconds) / everySeconds) };
+                })
+            ]
+        };
+    }
+
+    [Fact]
+    public void Twenty_minutes_of_a_distance_that_crawls_is_one_run_and_not_islands_between_runs()
+    {
+        // A tenth of a metre every 20 s is 0.005 m/s: under the strict rule every half metre ended a run
+        // and left a live-looking window before the next one opened.
+        var original = CrawlingBetween(300, 1_500, everySeconds: 20);
+
+        var run = Assert.Single(DeviceDistanceStall.Runs(original, Options));
+
+        Assert.Equal(300, run.FromSeconds, 1.0);
+        Assert.Equal(1_500, run.ToSeconds, 5.0);
+    }
+
+    [Fact]
+    public void A_two_minute_stand_whose_distance_drifts_is_not_a_run()
+    {
+        // The same crawl for 120 s is a runner at a light with a GPS that drifts, and under the
+        // strict rule it always was one: the crawl counts only once it has gone on for minutes.
+        Assert.Empty(DeviceDistanceStall.Runs(CrawlingBetween(600, 720, everySeconds: 4), Options));
+    }
+
+    [Fact]
+    public void How_long_a_crawl_must_last_is_read_from_the_options()
+    {
+        var original = CrawlingBetween(300, 1_500, everySeconds: 20);
+
+        var strictOnly = DeviceDistanceStall.Runs(original, Options with { DeviceDistanceCrawlMinimumSeconds = 99_999 });
+
+        Assert.True(strictOnly.Count > 1, "without the crawl rule each half metre ends a run");
+    }
+
+    [Fact]
+    public void How_slow_a_crawl_must_be_is_read_from_the_options()
+    {
+        var original = CrawlingBetween(300, 1_500, everySeconds: 20);
+
+        var slower = DeviceDistanceStall.Runs(original, Options with { DeviceDistanceStallMaxSpeedMetersPerSecond = 0.0001 });
+
+        Assert.True(slower.Count > 1);
+    }
 }
 
