@@ -165,6 +165,14 @@ public static class FitActivityReader
     }
 
     /// <summary>
+    /// A sensor value, or nothing when the file states FIT's invalid value for it. Devices and the
+    /// SDK both write the invalid value to say "no reading", and it is not a reading: 65535 W is not
+    /// a power.
+    /// </summary>
+    private static T? ValidOrNull<T>(T? value, T invalid) where T : struct, IEquatable<T> =>
+        value is { } reading && !reading.Equals(invalid) ? reading : null;
+
+    /// <summary>
     /// Whether one <c>device_info</c> message declares a sensor that measures movement without a
     /// GPS fix: a footpod, a wheel speed sensor or a power meter (AD-17). Everything else — a heart
     /// rate strap, a watch whose only speed came from its own GPS — is not one, and a speed the
@@ -179,14 +187,6 @@ public static class FitActivityReader
     /// other direction trimmed a real 6.5 km run to the 3.9 km a dead GPS froze at.
     /// </para>
     /// </summary>
-    /// <summary>
-    /// A sensor value, or nothing when the file states FIT's invalid value for it. Devices and the
-    /// SDK both write the invalid value to say "no reading", and it is not a reading: 65535 W is not
-    /// a power.
-    /// </summary>
-    private static T? ValidOrNull<T>(T? value, T invalid) where T : struct, IEquatable<T> =>
-        value is { } reading && !reading.Equals(invalid) ? reading : null;
-
     private static bool DeclaresSpeedSource(DeviceInfoMesg mesg) =>
         (mesg.GetAntplusDeviceType() is { } antplus && IsAntplusSpeedSource(antplus))
         || (mesg.GetBleDeviceType() is { } ble && IsBleSpeedSource(ble));

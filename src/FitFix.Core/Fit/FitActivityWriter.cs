@@ -14,9 +14,9 @@ namespace FitFix.Core.Fit;
 /// once by the core (AD-16). This file converts units and types — metres per second to the FIT
 /// field's <c>float</c>, a climb to <c>total_ascent</c>'s whole metres — and performs no
 /// arithmetic over a series: no average, no sum, no distance divided by a duration. A value the
-/// summary leaves absent is written as no field at all — or, for a sensor some other record of the
-/// file carries, as FIT's invalid value (see <c>RecordFields</c>) — because absent and zero are
-/// different claims about an activity.
+/// summary leaves absent is written as no field at all, because absent and zero are different
+/// claims about an activity. Every message goes out through <see cref="FitMessageEncoder"/>, which
+/// is what keeps an absent field absent.
 /// </para>
 /// </summary>
 public static class FitActivityWriter
@@ -92,15 +92,15 @@ public static class FitActivityWriter
                         + $"series that holds {records.Count} ('{nameof(result)}').");
         }
 
-        var encoder = new Encode(ProtocolVersion.V20);
-        encoder.Open(stream);
+        var fit = new Encode(ProtocolVersion.V20);
+        fit.Open(stream);
+        var encoder = new FitMessageEncoder(fit);
 
         encoder.Write(BuildFileId(end, result.CleanedOriginal.Device));
         encoder.Write(BuildTimerEvent(start, EventType.Start));
 
-        var recordFields = RecordFields.Of(records);
         foreach (var record in records)
-            encoder.Write(BuildRecord(record, recordFields));
+            encoder.Write(BuildRecord(record));
 
         encoder.Write(BuildTimerEvent(end, EventType.StopAll));
 
@@ -114,7 +114,7 @@ public static class FitActivityWriter
         encoder.Write(BuildSession(result, start, end, laps.Count));
         encoder.Write(BuildActivity(end, (float)summary.Total.MovingSeconds, result.CleanedOriginal.UtcOffsetSeconds));
 
-        encoder.Close();
+        fit.Close();
     }
 
     /// <inheritdoc cref="Write"/>
@@ -166,7 +166,7 @@ public static class FitActivityWriter
         return mesg;
     }
 
-    private static RecordMesg BuildRecord(RepairedRecord record, RecordFields fields)
+    private static RecordMesg BuildRecord(RepairedRecord record)
     {
         var mesg = new RecordMesg();
         mesg.SetTimestamp(new FitDateTime(record.Timestamp));
@@ -182,47 +182,16 @@ public static class FitActivityWriter
             mesg.SetAltitude((float)altitude);
         }
 
-        // A sensor field some record of the file carries is written on every record, as FIT's own
-        // invalid value where this one has none (see RecordFields for why).
         if (record.HeartRate is { } heartRate)
             mesg.SetHeartRate(heartRate);
-        else if (fields.HeartRate)
-            mesg.SetHeartRate(byte.MaxValue);
         if (record.Power is { } power)
             mesg.SetPower(power);
-        else if (fields.Power)
-            mesg.SetPower(ushort.MaxValue);
         if (record.Cadence is { } cadence)
             mesg.SetCadence(cadence);
-        else if (fields.Cadence)
-            mesg.SetCadence(byte.MaxValue);
         if (record.Temperature is { } temperature)
             mesg.SetTemperature(temperature);
-        else if (fields.Temperature)
-            mesg.SetTemperature(sbyte.MaxValue);
 
         return mesg;
-    }
-
-    /// <summary>
-    /// Which sensor fields some record of the file carries. The SDK has a process-wide defect: when
-    /// a message of a type lacks a field the one before it had — power for a stretch, then none —
-    /// the SDK's shared template for that message type is left holding a value for the field, and
-    /// every message of the type built <em>afterwards</em>, by the encoder or by the decoder, is
-    /// born with it. A file with no power at all then comes out with a power field of 65535 and
-    /// reads back with 65535 W (measured 2026-12-09 on the SDK alone: records 0–2 with power, 3–5
-    /// without, then any power-free file). A repair does exactly that to power (FR-6: the power the
-    /// device derived from a dead GPS is dropped). Writing FIT's own invalid value on the records
-    /// that lack the field, which is what FIT defines absent to be, means no record ever loses a
-    /// field and the template is never touched.
-    /// </summary>
-    private readonly record struct RecordFields(bool HeartRate, bool Power, bool Cadence, bool Temperature)
-    {
-        public static RecordFields Of(IReadOnlyList<RepairedRecord> records) => new(
-            records.Any(r => r.HeartRate is not null),
-            records.Any(r => r.Power is not null),
-            records.Any(r => r.Cadence is not null),
-            records.Any(r => r.Temperature is not null));
     }
 
     /// <summary>

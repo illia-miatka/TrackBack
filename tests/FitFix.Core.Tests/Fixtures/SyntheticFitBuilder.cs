@@ -1,5 +1,6 @@
 using Dynastream.Fit;
 using FitFix.Core;
+using FitFix.Core.Fit;
 using FitDateTime = Dynastream.Fit.DateTime;
 
 namespace FitFix.Core.Tests.Fixtures;
@@ -102,8 +103,11 @@ public static class SyntheticFitBuilder
         IReadOnlyList<DeclaredDevice> devices)
     {
         using var buffer = new MemoryStream();
-        var encoder = new Encode(ProtocolVersion.V20);
-        encoder.Open(buffer);
+        var fit = new Encode(ProtocolVersion.V20);
+        fit.Open(buffer);
+        // Through the writer's own encoder: a fixture that let the SDK reuse a definition would
+        // poison its shared message templates for every later test in the process.
+        var encoder = new FitMessageEncoder(fit);
 
         var fileId = new FileIdMesg();
         fileId.SetType(Dynastream.Fit.File.Activity);
@@ -139,22 +143,11 @@ public static class SyntheticFitBuilder
             encoder.Write(mesg);
         }
 
-        // A field some record carries is written on all of them, as FIT's invalid value where it is
-        // absent: a record that lacks what the one before it had poisons the SDK's shared message
-        // template for the rest of the process (see FitActivityWriter.RecordFields), and a fixture
-        // that did so would change the bytes of every later test's file.
-        var present = (
-            Position: activity.Records.Any(r => r.Latitude is not null || r.Longitude is not null),
-            HeartRate: activity.Records.Any(r => r.HeartRate is not null),
-            Power: activity.Records.Any(r => r.Power is not null),
-            Cadence: activity.Records.Any(r => r.Cadence is not null),
-            Temperature: activity.Records.Any(r => r.Temperature is not null));
-
         // Records and events in one timestamp-ordered stream, as a watch writes them. Events come
         // first on a tie, so the start of the activity precedes its first record.
         var stream = timerEvents
             .Select(e => (e.Timestamp, OnTie: 0, Mesg: (Mesg)BuildTimerEvent(e)))
-            .Concat(activity.Records.Select(r => (r.Timestamp, OnTie: 1, Mesg: (Mesg)BuildRecord(r, present))))
+            .Concat(activity.Records.Select(r => (r.Timestamp, OnTie: 1, Mesg: (Mesg)BuildRecord(r))))
             .OrderBy(entry => entry.Timestamp)
             .ThenBy(entry => entry.OnTie);
 
@@ -206,7 +199,7 @@ public static class SyntheticFitBuilder
         activityMesg.SetType(Dynastream.Fit.Activity.Manual);
         encoder.Write(activityMesg);
 
-        encoder.Close();
+        fit.Close();
         return buffer.ToArray();
     }
 
@@ -235,20 +228,14 @@ public static class SyntheticFitBuilder
         return mesg;
     }
 
-    private static RecordMesg BuildRecord(
-        ActivityRecord record,
-        (bool Position, bool HeartRate, bool Power, bool Cadence, bool Temperature) present)
+    private static RecordMesg BuildRecord(ActivityRecord record)
     {
         var mesg = new RecordMesg();
         mesg.SetTimestamp(new FitDateTime(record.Timestamp));
         if (record.Latitude is { } latitude)
             mesg.SetPositionLat((int)Math.Round(latitude / Geo.SemicirclesToDegrees));
-        else if (present.Position)
-            mesg.SetPositionLat(int.MaxValue);
         if (record.Longitude is { } longitude)
             mesg.SetPositionLong((int)Math.Round(longitude / Geo.SemicirclesToDegrees));
-        else if (present.Position)
-            mesg.SetPositionLong(int.MaxValue);
         if (record.Altitude is { } altitude)
             mesg.SetEnhancedAltitude((float)altitude);
         if (record.Distance is { } distance)
@@ -257,20 +244,12 @@ public static class SyntheticFitBuilder
             mesg.SetEnhancedSpeed((float)speed);
         if (record.HeartRate is { } heartRate)
             mesg.SetHeartRate(heartRate);
-        else if (present.HeartRate)
-            mesg.SetHeartRate(byte.MaxValue);
         if (record.Power is { } power)
             mesg.SetPower(power);
-        else if (present.Power)
-            mesg.SetPower(ushort.MaxValue);
         if (record.Cadence is { } cadence)
             mesg.SetCadence(cadence);
-        else if (present.Cadence)
-            mesg.SetCadence(byte.MaxValue);
         if (record.Temperature is { } temperature)
             mesg.SetTemperature(temperature);
-        else if (present.Temperature)
-            mesg.SetTemperature(sbyte.MaxValue);
         return mesg;
     }
 
@@ -282,8 +261,11 @@ public static class SyntheticFitBuilder
     public static byte[] WriteWithoutRecords(System.DateTime timeCreated)
     {
         using var buffer = new MemoryStream();
-        var encoder = new Encode(ProtocolVersion.V20);
-        encoder.Open(buffer);
+        var fit = new Encode(ProtocolVersion.V20);
+        fit.Open(buffer);
+        // Through the writer's own encoder: a fixture that let the SDK reuse a definition would
+        // poison its shared message templates for every later test in the process.
+        var encoder = new FitMessageEncoder(fit);
 
         var fileId = new FileIdMesg();
         fileId.SetType(Dynastream.Fit.File.Activity);
@@ -299,7 +281,7 @@ public static class SyntheticFitBuilder
         activityMesg.SetType(Dynastream.Fit.Activity.Manual);
         encoder.Write(activityMesg);
 
-        encoder.Close();
+        fit.Close();
         return buffer.ToArray();
     }
 
