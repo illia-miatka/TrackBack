@@ -50,10 +50,10 @@ public static class FitActivityReader
                     Altitude = mesg.GetEnhancedAltitude() ?? mesg.GetAltitude(),
                     Distance = mesg.GetDistance(),
                     Speed = mesg.GetEnhancedSpeed() ?? mesg.GetSpeed(),
-                    HeartRate = mesg.GetHeartRate(),
-                    Power = mesg.GetPower(),
-                    Cadence = mesg.GetCadence(),
-                    Temperature = mesg.GetTemperature()
+                    HeartRate = ValidOrNull(mesg.GetHeartRate(), byte.MaxValue),
+                    Power = ValidOrNull(mesg.GetPower(), ushort.MaxValue),
+                    Cadence = ValidOrNull(mesg.GetCadence(), byte.MaxValue),
+                    Temperature = ValidOrNull(mesg.GetTemperature(), sbyte.MaxValue)
                 });
             };
 
@@ -179,6 +179,14 @@ public static class FitActivityReader
     /// other direction trimmed a real 6.5 km run to the 3.9 km a dead GPS froze at.
     /// </para>
     /// </summary>
+    /// <summary>
+    /// A sensor value, or nothing when the file states FIT's invalid value for it. Devices and the
+    /// SDK both write the invalid value to say "no reading", and it is not a reading: 65535 W is not
+    /// a power.
+    /// </summary>
+    private static T? ValidOrNull<T>(T? value, T invalid) where T : struct, IEquatable<T> =>
+        value is { } reading && !reading.Equals(invalid) ? reading : null;
+
     private static bool DeclaresSpeedSource(DeviceInfoMesg mesg) =>
         (mesg.GetAntplusDeviceType() is { } antplus && IsAntplusSpeedSource(antplus))
         || (mesg.GetBleDeviceType() is { } ble && IsBleSpeedSource(ble));
