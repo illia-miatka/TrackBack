@@ -10,4 +10,11 @@
     <PackageReference Include="Garmin.FIT.Sdk" Version="21.222.0" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The synthetic fixtures write FIT files through FitMessageEncoder, as the writer does. The
+         API tests link the same fixture sources. -->
+    <InternalsVisibleTo Include="FitFix.Core.Tests" />
+    <InternalsVisibleTo Include="FitFix.Api.Tests" />
+  </ItemGroup>
+
 </Project>
